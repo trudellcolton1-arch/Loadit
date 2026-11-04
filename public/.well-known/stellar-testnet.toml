@@ -11,7 +11,7 @@ SIGNING_KEY = "GCNLOGNOEEROESV4RD6NRJZWYF7W4GHFJE7H2R4W35OYWY6QQ4SIF4CC"
 [DOCUMENTATION]
 ORG_NAME = "Loadit"
 ORG_URL = "https://loadit.net"
-ORG_DESCRIPTION = "Loadit is a non-custodial, AI-routed cash/card-to-crypto application. HQ, its AI, routes each transfer across the cheapest network and licensed on-ramp. Cash-in via MoneyGram Ramps is in certification and not yet live. Loadit never holds customer funds."
+ORG_DESCRIPTION = "Loadit is a non-custodial wallet. People load cash into USDC, and cash out again, at a licensed cash network through Stellar SEP-24; the key stays on their device and Loadit never holds customer funds. Consumer cash-in is not yet live."
 ORG_LOGO = "https://loadit.net/icon-512.png"
 ORG_OFFICIAL_EMAIL = "colt@loadit.net"
 

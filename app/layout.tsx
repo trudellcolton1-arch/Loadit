@@ -25,6 +25,8 @@ export const metadata: Metadata = {
   },
   description: SITE.description,
   alternates: { canonical: "/" },
+  // Route handler (not the file convention) so nested layouts can override it; see app/manifest.webmanifest/route.ts.
+  manifest: "/manifest.webmanifest",
   applicationName: SITE.name,
   category: "finance",
   keywords: [

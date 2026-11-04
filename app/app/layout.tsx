@@ -1,10 +1,16 @@
 import type { Metadata, Viewport } from "next";
 import { RegisterSw } from "./_components/RegisterSw";
 
+const TITLE = "Loadit — wallet";
+const DESC = "Load cash into USDC you control, and cash out again, at a licensed cash network. Non-custodial.";
+
 export const metadata: Metadata = {
-  title: "Loadit — wallet",
-  description: "Load cash into USDC you control, and cash out again, at a licensed cash network. Non-custodial.",
+  title: TITLE,
+  description: DESC,
   manifest: "/app/manifest.webmanifest",
+  alternates: { canonical: "/app" },
+  openGraph: { title: TITLE, description: DESC, url: "/app", siteName: "Loadit", type: "website" },
+  twitter: { card: "summary", title: TITLE, description: DESC },
   robots: { index: false, follow: false },
   appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "Loadit" },
   icons: { apple: "/apple-icon.png" },

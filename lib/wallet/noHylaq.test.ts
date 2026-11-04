@@ -12,6 +12,8 @@ import { dirname, join, resolve } from "node:path";
 
 const ROOT = resolve(__dirname, "../..");
 const ROOTS = [
+  // Next's implicit root layout is not an import, so list it explicitly: every /app response includes it.
+  "app/layout.tsx",
   "app/app/page.tsx",
   "app/app/layout.tsx",
   "app/app/manifest.webmanifest/route.ts",
@@ -74,10 +76,20 @@ test("no file on the wallet path mentions Hylaq, hylaqo, or HQ keys", () => {
 
 test("wallet copy never mentions Hylaq or HQ as a product", () => {
   // User-facing wallet files only; docs/LOADIT_APP.md states the rule and so names it.
-  const files = ["app/app/_components/screens.tsx", "app/app/_components/TxStatus.tsx", "app/app/_components/AppShell.tsx", "app/app/_components/ui.tsx", "app/app/layout.tsx", "app/app/page.tsx", "app/app/manifest.webmanifest/route.ts", "public/app-sw.js"];
+  // stellar.toml is the file the cash network reads to verify the wallet, so it counts as wallet-facing.
+  const files = ["app/app/_components/screens.tsx", "app/app/_components/TxStatus.tsx", "app/app/_components/AppShell.tsx", "app/app/_components/ui.tsx", "app/app/layout.tsx", "app/app/page.tsx", "app/app/manifest.webmanifest/route.ts", "public/app-sw.js", "public/.well-known/stellar.toml", "public/.well-known/stellar-testnet.toml"];
   for (const rel of files) {
     const src = readFileSync(join(ROOT, rel), "utf8");
     assert.ok(!/hylaq/i.test(src), `${rel} mentions Hylaq`);
-    assert.ok(!/\bAsk HQ\b|Loadit HQ|HQ ·/.test(src), `${rel} mentions HQ as a product`);
+    assert.ok(!/\bHQ\b/.test(src), `${rel} mentions HQ`);
+  }
+});
+
+test("shared shell pieces that carry HQ/marketing copy are gated off /app", () => {
+  // The root layout mounts these on every route; each must bail out on /app via usePathname.
+  for (const rel of ["components/JsonLd.tsx", "components/AeroChatWidget.tsx"]) {
+    const src = readFileSync(join(ROOT, rel), "utf8");
+    assert.ok(/usePathname\(\)/.test(src), `${rel} does not read the pathname`);
+    assert.ok(/pathname === "\/app" \|\| pathname\?\.startsWith\("\/app\/"\)/.test(src), `${rel} is not gated off /app`);
   }
 });

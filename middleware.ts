@@ -57,6 +57,8 @@ export function middleware(req: NextRequest) {
     // robots + sitemap are per-site: serve Global's, never loadit.net's.
     if (pathname === "/robots.txt") { url.pathname = "/global/robots.txt"; return NextResponse.rewrite(url); }
     if (pathname === "/sitemap.xml") { url.pathname = "/global/sitemap.xml"; return NextResponse.rewrite(url); }
+    // The site manifest route handler picks Global copy by host; don't rewrite it under /global (there is no such route).
+    if (pathname === "/manifest.webmanifest") return NextResponse.next();
     if (pathname.startsWith("/global")) return NextResponse.next(); // already internal
     url.pathname = pathname === "/" ? globalBase : `${globalBase}${pathname}`;
     return NextResponse.rewrite(url);

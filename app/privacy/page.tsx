@@ -4,7 +4,7 @@ import { Footer } from "@/components/Footer";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
-  description: "How Loadit handles your data across the website, API, and mobile app.",
+  description: "How Loadit handles your data across the website, API, web wallet, and mobile app.",
   alternates: { canonical: "/privacy" },
 };
 
@@ -29,6 +29,14 @@ const SECTIONS: { h: string; p: string[] }[] = [
     p: [
       "We do not collect or store payment card numbers, bank credentials, government IDs, or KYC documents. Identity verification and payment processing happen entirely with the licensed partner completing your purchase (for example Stripe or Coinbase), under their own privacy policies.",
       "We do not hold private keys and cannot access your wallet.",
+    ],
+  },
+  {
+    h: "Web wallet (loadit.net/app)",
+    p: [
+      "The web wallet creates a Stellar key on your device and encrypts it with a passphrase you choose. The key, the passphrase, and your balances never reach Loadit's servers, and Loadit cannot recover a lost passphrase or move your funds.",
+      "When you start a cash-in or cash-out, Loadit's server relays your public wallet address and the cash network's sign-in challenge, and forwards your request to the cash network. It keeps no record of you. The cash network collects identity details on its own pages and at its counters under its own privacy policy.",
+      "Balances and transaction status are read directly from the public Stellar network and from the cash network's status service, using a token issued to your address that lives only in your browser session. The wallet uses no login, no account, and no third-party identity provider.",
     ],
   },
   {

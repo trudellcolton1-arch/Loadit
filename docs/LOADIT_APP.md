@@ -41,7 +41,14 @@ vercel.live; MoneyGram's popup loads MoneyGram's own third parties.
   `account_creation` and `claimable_balances`, which could remove this step.
 - **PWA.** Manifest scoped to `/app` (`display: standalone`), service worker
   `public/app-sw.js` caches the shell and hashed assets, never API calls.
-  Auto-locks after 10 minutes idle. `/app` is `noindex`.
+  Auto-locks after 10 minutes idle. `/app` is `noindex`. The site manifest is
+  a route handler (`app/manifest.webmanifest/route.ts`), not the
+  `app/manifest.ts` file convention, because the file convention overrode the
+  wallet's `metadata.manifest` and made "Add to Home Screen" from `/app`
+  install the marketing site (found by the 2026-10-22 audit, fixed 2026-11-04).
+- **Shared shell.** The root layout's JSON-LD and the HQ chat widget both bail
+  out on `/app` via `usePathname`, so the wallet's HTML carries no marketing or
+  HQ copy; `lib/wallet/noHylaq.test.ts` asserts the gates exist.
 
 ## Files
 
