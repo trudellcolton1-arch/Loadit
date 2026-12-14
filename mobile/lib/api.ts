@@ -465,3 +465,64 @@ export async function getMgSandboxStatus(id: string, token?: string): Promise<Mg
   });
   return res.json();
 }
+
+/* ---------- founder practice run (Ramps widget + API keys, SANDBOX cluster) ---------- */
+
+export interface RampsPracticeSession {
+  ok: boolean;
+  reason?: string;
+  message?: string;
+  mode?: "on-ramp" | "off-ramp";
+  sessionId?: string;
+  sessionToken?: string;
+  widgetUrl?: string;
+  sdkUrl?: string;
+  widgetOrigin?: string;
+  apiBase?: string;
+  network?: "testnet" | "mainnet";
+  env?: "sandbox" | "production";
+  account?: string;
+  usdcIssuer?: string;
+  horizon?: string;
+  wallet?: { address: string; chain: "stellar"; asset: "USDC"; walletType: "non-custodial" };
+}
+
+export interface RampsPracticeStatus {
+  ok: boolean;
+  reason?: string;
+  id?: string;
+  kind?: "cash-in" | "cash-out";
+  status?: string;
+  referenceNumber?: string | null;
+  amount?: string | null;
+  terminal?: boolean;
+  view?: { title: string; detail: string; tone: string; step: number };
+}
+
+function ownerHeaders(token?: string): Record<string, string> {
+  return { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+}
+
+/** Sandbox Ramps session for the server-held practice wallet. Owner-gated; refuses production. */
+export async function startRampsPracticeSession(mode: "on-ramp" | "off-ramp", token?: string): Promise<RampsPracticeSession> {
+  const res = await fetch(`${API_BASE}/api/practice/moneygram`, { method: "POST", headers: ownerHeaders(token), body: JSON.stringify({ ramps: true, mode }) });
+  return res.json();
+}
+
+/** Persist the ids from RAMPS_TRANSACTION_CREATED so webhooks can be matched. */
+export async function registerRampsPracticeTx(tx: { id: string; mgiTransactionId?: string; type: string; amount?: number; status?: string }, token?: string): Promise<{ ok: boolean; reason?: string }> {
+  const res = await fetch(`${API_BASE}/api/practice/moneygram`, { method: "POST", headers: ownerHeaders(token), body: JSON.stringify({ ramps: true, register: tx }) });
+  return res.json();
+}
+
+/** Server-side testnet signing for RAMPS_SIGN_TRANSACTION (practice wallet only). */
+export async function signRampsPracticeCashOut(payload: Record<string, unknown>, token?: string): Promise<{ ok: boolean; reason?: string; message?: string; txHash?: string; walletAddress?: string }> {
+  const res = await fetch(`${API_BASE}/api/practice/moneygram`, { method: "POST", headers: ownerHeaders(token), body: JSON.stringify({ ramps: true, sign: payload }) });
+  return res.json();
+}
+
+/** Authoritative status (sync=true) of a practice Ramps transaction. */
+export async function getRampsPracticeStatus(id: string, token?: string): Promise<RampsPracticeStatus> {
+  const res = await fetch(`${API_BASE}/api/practice/moneygram?ramps=1&id=${encodeURIComponent(id)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  return res.json();
+}

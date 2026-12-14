@@ -1,14 +1,14 @@
 /**
  * RAIL DATABASE — write-capable Neon Postgres over its HTTPS SQL endpoint.
  *
- * RAIL_DATABASE_URL is a SEPARATE role from HYLAQ_DATABASE_URL. Hylaq access
- * stays read-only (lib/hylaqDb.ts never writes). This client is the only
- * path that inserts rail transfers, ledger lines, and idempotency keys.
+ * RAIL_DATABASE_URL is a SEPARATE role from the internal content database's
+ * read-only role (that client never writes). This client is the only path
+ * that inserts rail transfers, ledger lines, idempotency keys, and the
+ * cash-network ramp records.
  *
- * Do not fall back to HYLAQ_DATABASE_URL / HQ_CONTENT_DATABASE_URL — a
- * missing write URL must fail closed (memory store at the service layer,
- * or an explicit error from this module) rather than silently writing
- * through the read-only Hylaq role.
+ * Do not fall back to any other database URL — a missing write URL must
+ * fail closed (memory store at the service layer, or an explicit error from
+ * this module) rather than silently writing through a read-only role.
  */
 
 interface NeonRow {

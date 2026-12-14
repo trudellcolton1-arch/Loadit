@@ -21,6 +21,11 @@ const ROOTS = [
   "app/api/anchor/sep24/route.ts",
   "app/api/wallet/activate/route.ts",
   "app/api/anchor/sign-challenge/route.ts",
+  "app/api/ramps/challenge/route.ts",
+  "app/api/ramps/challenge/verify/route.ts",
+  "app/api/ramps/session/route.ts",
+  "app/api/ramps/status/route.ts",
+  "app/api/ramps/transactions/route.ts",
   "public/app-sw.js",
 ];
 const FORBIDDEN_MODULES = ["lib/hylaqDb.ts", "lib/hq.ts", "lib/rail/ownerGate.ts", "lib/dataroom.ts", "app/api/auth/hylaq/token/route.ts"];
@@ -77,7 +82,7 @@ test("no file on the wallet path mentions Hylaq, hylaqo, or HQ keys", () => {
 test("wallet copy never mentions Hylaq or HQ as a product", () => {
   // User-facing wallet files only; docs/LOADIT_APP.md states the rule and so names it.
   // stellar.toml is the file the cash network reads to verify the wallet, so it counts as wallet-facing.
-  const files = ["app/app/_components/screens.tsx", "app/app/_components/TxStatus.tsx", "app/app/_components/AppShell.tsx", "app/app/_components/ui.tsx", "app/app/layout.tsx", "app/app/page.tsx", "app/app/manifest.webmanifest/route.ts", "public/app-sw.js", "public/.well-known/stellar.toml", "public/.well-known/stellar-testnet.toml"];
+  const files = ["app/app/_components/screens.tsx", "app/app/_components/TxStatus.tsx", "app/app/_components/RampsWidget.tsx", "app/app/_components/RampsTxStatus.tsx", "lib/wallet/ramps.ts", "lib/ramps/status.ts", "app/app/_components/AppShell.tsx", "app/app/_components/ui.tsx", "app/app/layout.tsx", "app/app/page.tsx", "app/app/manifest.webmanifest/route.ts", "public/app-sw.js", "public/.well-known/stellar.toml", "public/.well-known/stellar-testnet.toml"];
   for (const rel of files) {
     const src = readFileSync(join(ROOT, rel), "utf8");
     assert.ok(!/hylaq/i.test(src), `${rel} mentions Hylaq`);

@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
  *
  * POST { amountUsd, asset, wallet } → the full cash→USDC(Stellar)→swap→asset
  * plan the app renders and HQ explains. Provider-agnostic: the swap executor
- * plugs in via SWAP_PROVIDER, the live anchor via MONEYGRAM_ANCHOR_URL.
+ * plugs in via SWAP_PROVIDER, the cash network via MONEYGRAM_RAMPS_SECRET_KEY (lib/ramps).
  * GET → configuration status (no secrets).
  */
 const ASSET_IDS = ASSETS.map((a) => a.id);
