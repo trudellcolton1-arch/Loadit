@@ -277,7 +277,7 @@ export function legacySepEnabled(env: RampsEnvSource = process.env): boolean {
   return v === "1" || v === "true" || v === "yes";
 }
 
-export type RampsMode = "on-ramp" | "off-ramp";
+export type RampsMode = "on-ramp" | "off-ramp" | "view";
 
 /**
  * The session's widgetUrl always arrives as …/widget.html?mode=off-ramp. For

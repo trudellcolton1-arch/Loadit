@@ -5,6 +5,7 @@ import type { RampsTxView } from "@/lib/wallet/ramps";
 import type { Wallet } from "./useWallet";
 import { Btn, Card, Label, Notice, Pill, Row, Spinner } from "./ui";
 import { fmtUsd } from "@/lib/wallet/stellar";
+import { RampsWidget } from "./RampsWidget";
 
 /**
  * Live view of one Ramps transaction. Polls /api/ramps/status (the server
@@ -17,6 +18,7 @@ export function RampsTxStatus({ wallet, id, onDone }: { wallet: Wallet; id: stri
   const [tx, setTx] = useState<RampsTxView | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
+  const [viewOpen, setViewOpen] = useState(false);
   const timer = useRef<number | null>(null);
 
   const refresh = useCallback(async () => {
@@ -52,6 +54,21 @@ export function RampsTxStatus({ wallet, id, onDone }: { wallet: Wallet; id: stri
   const d = tx?.view ?? null;
   const dep = tx?.kind === "cash-in";
 
+  if (viewOpen && tx) {
+    return (
+      <div className="grid gap-3">
+        <RampsWidget
+          wallet={wallet}
+          mode="view"
+          viewTransactionId={tx.id}
+          onComplete={() => { setViewOpen(false); void refresh(); }}
+          onClose={() => { setViewOpen(false); void refresh(); }}
+        />
+        <Btn tone="secondary" onClick={() => { setViewOpen(false); void refresh(); }}>Back to status</Btn>
+      </div>
+    );
+  }
+
   return (
     <div className="grid gap-4">
       <Card tone={d?.tone === "good" ? "accent" : d?.tone === "warn" ? "warn" : "default"}>
@@ -79,6 +96,7 @@ export function RampsTxStatus({ wallet, id, onDone }: { wallet: Wallet; id: stri
       {tx && (
         <Card>
           <Row k="Reference" v={tx.referenceNumber || tx.id} mono />
+          {tx.referenceNumber && <Row k="Transaction ID" v={tx.id} mono />}
           {tx.amount && <Row k={dep ? "USDC to wallet" : "USDC sent"} v={`${tx.amount} USDC`} />}
           {!dep && tx.sendAmount && !tx.amount && <Row k="USDC sent" v={`${tx.sendAmount} USDC`} />}
           {tx.createdAt && <Row k="Started" v={new Date(tx.createdAt).toLocaleString()} />}
@@ -90,6 +108,9 @@ export function RampsTxStatus({ wallet, id, onDone }: { wallet: Wallet; id: stri
       {err && <Notice tone="error">{err}</Notice>}
 
       <div className="grid gap-2">
+        {tx && !dep && tx.status !== "refunded" && tx.status !== "paid_out" && tx.status !== "failed" && tx.status !== "expired" && (
+          <Btn tone="secondary" onClick={() => setViewOpen(true)}>View details / Cancel transfer</Btn>
+        )}
         <Btn tone="ghost" onClick={() => void refresh()}>Refresh status</Btn>
         {onDone && <Btn tone="secondary" onClick={onDone}>{tx?.terminal ? "Done" : "Back to wallet"}</Btn>}
       </div>

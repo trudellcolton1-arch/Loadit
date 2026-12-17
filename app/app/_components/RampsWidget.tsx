@@ -16,7 +16,7 @@ import { Btn, Notice, Spinner } from "./ui";
  *   Ramps transaction id to the parent for status polling. The done screen is
  *   NOT settlement — the parent keeps polling /api/ramps/status.
  */
-export function RampsWidget({ wallet, mode, amount, onCreated, onComplete, onClose }: { wallet: Wallet; mode: RampsMode; amount?: number; onCreated?: (tx: RampsTransactionRecord) => void; onComplete: (tx: RampsTransactionRecord) => void; onClose: () => void }) {
+export function RampsWidget({ wallet, mode, amount, viewTransactionId, onCreated, onComplete, onClose }: { wallet: Wallet; mode: RampsMode; amount?: number; viewTransactionId?: string; onCreated?: (tx: RampsTransactionRecord) => void; onComplete: (tx: RampsTransactionRecord) => void; onClose: () => void }) {
   const container = useRef<HTMLDivElement>(null);
   const handle = useRef<RampsSdkHandle | null>(null);
   const createdRef = useRef<RampsTransactionRecord | null>(null);
@@ -38,7 +38,9 @@ export function RampsWidget({ wallet, mode, amount, onCreated, onComplete, onClo
           widgetUrl: session.widgetUrl,
           mode,
           wallet: { ...session.wallet, displayName: "Loadit" },
-          transaction: amount && amount > 0 ? { type: mode, amount, asset: "USDC" } : { type: mode },
+          ...(mode === "view" && viewTransactionId
+            ? { viewTransaction: { id: viewTransactionId } }
+            : { transaction: amount && amount > 0 ? { type: mode === "on-ramp" ? "on-ramp" : "off-ramp", amount, asset: "USDC" } : { type: mode === "on-ramp" ? "on-ramp" : "off-ramp" } }),
           theme: "dark",
           onTransactionCreated: (tx) => {
             createdRef.current = tx;
@@ -89,7 +91,7 @@ export function RampsWidget({ wallet, mode, amount, onCreated, onComplete, onClo
     };
     // The session is one-shot per open; a re-render must not start a second session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode]);
+  }, [mode, viewTransactionId]);
 
   return (
     <div className="grid gap-3">

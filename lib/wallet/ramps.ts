@@ -77,7 +77,8 @@ export interface RampsSdkConfig {
   widgetUrl: string;
   mode?: RampsMode;
   wallet: { address: string; chain: "stellar"; asset: "USDC"; walletType: "non-custodial"; displayName?: string };
-  transaction?: { type: RampsMode; amount?: number; asset?: "USDC" };
+  transaction?: { type: "on-ramp" | "off-ramp"; amount?: number; asset?: "USDC" };
+  viewTransaction?: { id: string };
   theme?: "dark" | "light";
   onReady?: () => void;
   onSignTransaction?: (tx: RampsSignPayload) => Promise<string>;

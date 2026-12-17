@@ -33,7 +33,7 @@ export async function POST(req: Request) {
   if (!conf.ok) return conf.res;
   const cfg = conf.cfg;
 
-  const mode: RampsMode = body?.mode === "on-ramp" ? "on-ramp" : "off-ramp";
+  const mode: RampsMode = body?.mode === "on-ramp" ? "on-ramp" : body?.mode === "view" ? "view" : "off-ramp";
 
   let client;
   try {
