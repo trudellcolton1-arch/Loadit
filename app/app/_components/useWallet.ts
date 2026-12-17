@@ -5,13 +5,20 @@ import type { WalletNetworkConfig } from "@/lib/anchor";
 import type { Sep24Tx } from "@/app/api/anchor/sep24/route";
 import { sealSecret, openSecret, type VaultBlob } from "@/lib/wallet/vault";
 import { kvGet, kvSet, kvDel, requestPersistence, KEYS } from "@/lib/wallet/store";
-import { sdk, fetchAccount, usdcLine, usdcBalance, xlmBalance, spareXlm, addUsdcTrustline, sendUsdc, signChallenge, type HorizonAccount, type PaymentArgs } from "@/lib/wallet/stellar";
+import { sdk, fetchAccount, usdcLine, usdcBalance, xlmBalance, spareXlm, addUsdcTrustline, sendUsdc, sendUsdcPayment, signChallenge, type HorizonAccount, type PaymentArgs } from "@/lib/wallet/stellar";
+import { fetchChallenge, verifyChallenge, startSession, registerTransaction, fetchStatus, fetchTransactions, rampsErrorMessage, type RampsSessionResponse, type RampsTransactionRecord, type RampsTxView, type RampsTxListItem } from "@/lib/wallet/ramps";
+import { resolveCashOutPayment, type RampsSignPayload } from "@/lib/ramps/stellarPayment";
+import type { RampsMode } from "@/lib/ramps/config";
 
 /**
  * All wallet state for the app shell. The decrypted seed lives only in a ref
  * while unlocked and is wiped on lock, on idle timeout, and when the tab is
  * hidden for long. Everything that touches the network is a plain fetch to
  * Loadit's thin proxies or straight to Horizon.
+ *
+ * Cash in/out drives the cash network's Ramps widget (rampsSession →
+ * widget → signCashOut → rampsStatus). The SEP-10/SEP-24 functions below it
+ * (auth, sep24*) stay compiled for the RAMPS_LEGACY_SEP=1 fallback.
  */
 
 export type VaultState = "loading" | "none" | "locked" | "unlocked";
@@ -22,6 +29,8 @@ export interface ActivityItem {
   startedAt: string;
   amount?: string;
   url?: string;
+  /** Started through the Ramps widget (status via /api/ramps/*), not SEP-24. */
+  ramps?: boolean;
 }
 
 const AUTOLOCK_MS = 10 * 60 * 1000;
@@ -43,6 +52,7 @@ export function useWallet(cfg: WalletNetworkConfig) {
   const [accountChecked, setAccountChecked] = useState(false);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const tokenRef = useRef<{ token: string; exp: number } | null>(null);
+  const proofRef = useRef<{ proof: string; exp: number } | null>(null);
   const lockTimer = useRef<number | null>(null);
 
   // ---- boot
@@ -71,6 +81,7 @@ export function useWallet(cfg: WalletNetworkConfig) {
   const lock = useCallback(() => {
     secretRef.current = null;
     tokenRef.current = null;
+    proofRef.current = null;
     if (lockTimer.current) window.clearTimeout(lockTimer.current);
     setVaultState((s) => (s === "unlocked" ? "locked" : s));
   }, []);
@@ -133,6 +144,7 @@ export function useWallet(cfg: WalletNetworkConfig) {
   const forgetWallet = useCallback(async () => {
     secretRef.current = null;
     tokenRef.current = null;
+    proofRef.current = null;
     await kvDel(KEYS.vault);
     await kvDel(KEYS.activity);
     setVault(null);
@@ -275,6 +287,89 @@ export function useWallet(cfg: WalletNetworkConfig) {
     return data.ok && data.transactions ? data.transactions : [];
   }, [auth]);
 
+  // ---- Ramps (widget + API keys): ownership proof → session → status
+  /** Short-lived Loadit proof that this wallet controls its key. Replaces SEP-10 for the widget path. */
+  const rampsProof = useCallback(async (): Promise<string> => {
+    const cached = proofRef.current;
+    if (cached && cached.exp - Date.now() > 60_000) return cached.proof;
+    if (!publicKey) throw new Error("no_wallet");
+    const secret = requireSecret();
+    const ch = await fetchChallenge(publicKey);
+    if (!ch.ok) throw new Error(rampsErrorMessage(ch));
+    const signed = await signChallenge(ch.transaction, ch.network_passphrase, secret);
+    const v = await verifyChallenge(signed);
+    if (!v.ok) throw new Error(rampsErrorMessage(v));
+    proofRef.current = { proof: v.proof, exp: new Date(v.expires_at).getTime() || Date.now() + 10 * 60 * 1000 };
+    return v.proof;
+  }, [publicKey, requireSecret]);
+
+  const rampsSession = useCallback(
+    async (mode: RampsMode): Promise<RampsSessionResponse> => {
+      const proof = await rampsProof();
+      const s = await startSession(proof, mode);
+      if (!s.ok) {
+        if (s.reason === "missing_proof" || s.reason === "invalid_proof" || s.reason === "expired_proof") proofRef.current = null;
+        throw new Error(rampsErrorMessage(s));
+      }
+      const walletNet = cfg.network === "public" ? "mainnet" : "testnet";
+      if (s.network !== walletNet) throw new Error(`This wallet is on Stellar ${cfg.network === "public" ? "mainnet" : "testnet"} but the cash network session is ${s.network}. Cash in/out is paused until the networks match.`);
+      return s;
+    },
+    [rampsProof, cfg.network]
+  );
+
+  const rampsRegister = useCallback(
+    async (tx: RampsTransactionRecord) => {
+      const proof = await rampsProof();
+      const kind: ActivityItem["kind"] = tx.type === "cash-out" || tx.type === "off-ramp" ? "withdrawal" : "deposit";
+      const item: ActivityItem = { id: tx.id, kind, startedAt: new Date().toISOString(), amount: tx.amount !== undefined ? String(tx.amount) : undefined, ramps: true };
+      setActivity((prev) => {
+        const next = [item, ...prev.filter((a) => a.id !== item.id)].slice(0, 100);
+        void kvSet(KEYS.activity, next);
+        return next;
+      });
+      await registerTransaction(proof, tx).catch(() => undefined);
+    },
+    [rampsProof]
+  );
+
+  const rampsStatus = useCallback(
+    async (id: string): Promise<RampsTxView | null> => {
+      const proof = await rampsProof();
+      const r = await fetchStatus(proof, id);
+      if (!r.ok) {
+        if (r.reason === "not_found") return null;
+        if (r.reason === "expired_proof" || r.reason === "invalid_proof") proofRef.current = null;
+        throw new Error(rampsErrorMessage(r));
+      }
+      if (r.transaction.status === "completed" || r.transaction.status === "refunded") void refreshAccount();
+      return r.transaction;
+    },
+    [rampsProof, refreshAccount]
+  );
+
+  const rampsList = useCallback(async (): Promise<RampsTxListItem[]> => {
+    const proof = await rampsProof();
+    const r = await fetchTransactions(proof);
+    if (!r.ok) throw new Error(rampsErrorMessage(r));
+    return r.transactions;
+  }, [rampsProof]);
+
+  /**
+   * onSignTransaction for a cash-out: pay exactly what the widget asks, on the
+   * network it names, with Memo.id when a memo is present. Returns the tx hash.
+   */
+  const signCashOut = useCallback(
+    async (tx: RampsSignPayload): Promise<string> => {
+      const secret = requireSecret();
+      const plan = resolveCashOutPayment(tx, cfg.ramps.network);
+      const r = await sendUsdcPayment(secret, { horizon: plan.horizon, passphrase: plan.passphrase, issuer: plan.issuer, destination: plan.destination, amount: plan.amount, memoId: plan.memoId, assetCode: plan.assetCode });
+      void refreshAccount();
+      return r.hash;
+    },
+    [cfg.ramps.network, requireSecret, refreshAccount]
+  );
+
   return {
     cfg,
     vaultState,
@@ -297,6 +392,12 @@ export function useWallet(cfg: WalletNetworkConfig) {
     sep24Start,
     sep24Status,
     sep24List,
+    rampsProof,
+    rampsSession,
+    rampsRegister,
+    rampsStatus,
+    rampsList,
+    signCashOut,
   };
 }
 

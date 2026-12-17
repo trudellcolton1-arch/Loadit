@@ -8,6 +8,9 @@ import {
 } from "@/lib/moneygramSandbox";
 import { authorizeStatusRead, isQueryFlagEnabled } from "@/lib/practiceStatusAuth";
 import { authorizeRailOwner } from "@/lib/rail/ownerGate";
+import { rampsPracticeState, startRampsPracticeSession, rampsPracticeStatus, registerRampsPracticeTx, signRampsPracticeCashOut } from "@/lib/ramps/practice";
+import { RampsApiError } from "@/lib/ramps/client";
+import { CashOutPayloadError } from "@/lib/ramps/stellarPayment";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,6 +22,14 @@ export const dynamic = "force-dynamic";
  * TESTNET anchor. Requires the rail owner's Hylaq bearer token (same gate as
  * /api/rail). Everyone else gets 401/403 — this is not a public cash console.
  * GET ?id=<sep24 id> → live transaction status from the anchor.
+ *
+ * RAMPS (widget + API keys, sandbox cluster only — refuses MONEYGRAM_RAMPS_ENV=production):
+ * POST { ramps: true, mode?: "on-ramp"|"off-ramp" } → sandbox session for the practice
+ *   wallet (sessionToken, widgetUrl, sdkUrl, widgetOrigin) for the Expo WebView.
+ * POST { ramps: true, register: { id, mgiTransactionId, type, amount } } → persist ids.
+ * POST { ramps: true, sign: <RAMPS_SIGN_TRANSACTION payload> } → testnet USDC payment
+ *   signed by the practice wallet; returns { txHash, walletAddress }.
+ * GET ?ramps=1&id=<ramps tx id> → authoritative status (sync=true).
  * GET ?latest=1 → read-only snapshot of the latest practice run for Gunna
  *   (secret-gated). Does not start a new MoneyGram transaction unless
  *   start=1 is passed (default false).
@@ -102,10 +113,18 @@ export async function GET(req: Request) {
 
   const id = (searchParams.get("id") || "").trim();
   if (!id) {
-    return json({ configured: mgSandboxConfigured(), mode: "sandbox" });
+    const ramps = rampsPracticeState();
+    return json({ configured: mgSandboxConfigured(), mode: "sandbox", ramps: { configured: ramps.configured, env: ramps.env, reason: ramps.reason ?? null } });
   }
   const limited = limit(req, "practice-mg-status", 30);
   if (limited) return limited;
+  if (isQueryFlagEnabled(searchParams, "ramps")) {
+    try {
+      return json({ ok: true, ...(await rampsPracticeStatus(id)) });
+    } catch (e) {
+      return rampsPracticeError(e);
+    }
+  }
   try {
     const s = await sandboxDepositStatus(id);
     return s
@@ -125,15 +144,35 @@ export async function POST(req: Request) {
   const limited = limit(req, "practice-mg", 10);
   if (limited) return limited;
 
-  if (!mgSandboxConfigured()) {
-    return json({ ok: false, reason: "not_configured" }, 503);
-  }
-
-  let body: { amountUsd?: number };
+  let body: { amountUsd?: number; ramps?: boolean; mode?: string; register?: Record<string, unknown>; sign?: Record<string, unknown> };
   try {
     body = await req.json();
   } catch {
     return json({ ok: false, reason: "bad_request" }, 400);
+  }
+
+  if (body.ramps) {
+    try {
+      if (body.sign && typeof body.sign === "object") {
+        const p = body.sign as { to?: unknown; amount?: unknown };
+        if (typeof p.to !== "string" || (typeof p.amount !== "string" && typeof p.amount !== "number")) return json({ ok: false, reason: "invalid_params" }, 422);
+        return json({ ok: true, mode: "sandbox", ...(await signRampsPracticeCashOut(body.sign as unknown as Parameters<typeof signRampsPracticeCashOut>[0])) });
+      }
+      if (body.register && typeof body.register === "object") {
+        const r = body.register as { id?: unknown; mgiTransactionId?: unknown; type?: unknown; amount?: unknown; status?: unknown };
+        if (typeof r.id !== "string" || typeof r.type !== "string") return json({ ok: false, reason: "invalid_params" }, 422);
+        const reg = await registerRampsPracticeTx({ id: r.id, mgiTransactionId: typeof r.mgiTransactionId === "string" ? r.mgiTransactionId : null, type: r.type, amount: typeof r.amount === "number" || typeof r.amount === "string" ? r.amount : null, status: typeof r.status === "string" ? r.status : null });
+        return json({ ok: true, mode: "sandbox", ...reg });
+      }
+      const mode = body.mode === "off-ramp" ? "off-ramp" : "on-ramp";
+      return json({ ok: true, ...(await startRampsPracticeSession(mode)) });
+    } catch (e) {
+      return rampsPracticeError(e);
+    }
+  }
+
+  if (!mgSandboxConfigured()) {
+    return json({ ok: false, reason: "not_configured" }, 503);
   }
   const amountUsd = Number(body.amountUsd);
   if (!Number.isFinite(amountUsd) || amountUsd < 1 || amountUsd > 10_000) {
@@ -146,4 +185,22 @@ export async function POST(req: Request) {
   } catch {
     return json({ ok: false, reason: "anchor_unavailable" }, 502);
   }
+}
+
+/** Map practice-path failures to honest, secret-free replies. */
+function rampsPracticeError(e: unknown) {
+  const msg = e instanceof Error ? e.message : "";
+  if (msg === "production_env") return json({ ok: false, reason: "production_env", message: "Refusing: the practice path runs against the sandbox cluster only." }, 403);
+  if (msg === "not_configured") return json({ ok: false, reason: "not_configured", message: "MONEYGRAM_RAMPS_SECRET_KEY (sandbox) is not configured." }, 503);
+  if (msg === "no_practice_wallet") return json({ ok: false, reason: "not_configured", message: "MG_TEST_STELLAR_SECRET (testnet practice wallet) is not configured." }, 503);
+  if (msg === "mainnet_refused") return json({ ok: false, reason: "mainnet_refused" }, 403);
+  if (msg === "not_found") return json({ ok: false, reason: "not_found" }, 404);
+  if (e instanceof CashOutPayloadError) return json({ ok: false, reason: e.code, message: e.message }, 422);
+  if (e instanceof RampsApiError) {
+    if (e.code === "not_found") return json({ ok: false, reason: "not_found" }, 404);
+    if (e.code === "not_configured") return json({ ok: false, reason: "not_configured" }, 503);
+    return json({ ok: false, reason: "ramps_unavailable", code: e.code }, 502);
+  }
+  if (msg.startsWith("submit_failed")) return json({ ok: false, reason: "submit_failed", message: msg }, 502);
+  return json({ ok: false, reason: "ramps_unavailable" }, 502);
 }

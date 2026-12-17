@@ -4,6 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Wallet } from "./useWallet";
 import { Btn, Card, Field, Label, Notice, Pill, Row, Spinner, TopBar, inputCls } from "./ui";
 import { TxStatus } from "./TxStatus";
+import { RampsWidget } from "./RampsWidget";
+import { RampsTxStatus } from "./RampsTxStatus";
+import type { RampsTxListItem } from "@/lib/wallet/ramps";
 import { passphraseProblem } from "@/lib/wallet/vault";
 import { fmtUsd, shortAddr } from "@/lib/wallet/stellar";
 import type { Sep24Tx } from "@/app/api/anchor/sep24/route";
@@ -353,12 +356,13 @@ function feeLine(f?: { fee_fixed?: number; fee_percent?: number; min_amount?: nu
 }
 
 export function Load({ wallet, onBack }: { wallet: Wallet; onBack: () => void }) {
-  return <RampFlow wallet={wallet} onBack={onBack} op="deposit" />;
+  return wallet.cfg.ramps.legacySep ? <RampFlow wallet={wallet} onBack={onBack} op="deposit" /> : <WidgetFlow wallet={wallet} onBack={onBack} op="deposit" />;
 }
 export function CashOut({ wallet, onBack }: { wallet: Wallet; onBack: () => void }) {
-  return <RampFlow wallet={wallet} onBack={onBack} op="withdraw" />;
+  return wallet.cfg.ramps.legacySep ? <RampFlow wallet={wallet} onBack={onBack} op="withdraw" /> : <WidgetFlow wallet={wallet} onBack={onBack} op="withdraw" />;
 }
 
+/** LEGACY SEP-24 flow (RAMPS_LEGACY_SEP=1 only). */
 function RampFlow({ wallet, onBack, op }: { wallet: Wallet; onBack: () => void; op: "deposit" | "withdraw" }) {
   const dep = op === "deposit";
   const [amount, setAmount] = useState<number>(dep ? 100 : Math.min(100, Math.floor(Number(wallet.balances.usdc))));
@@ -440,6 +444,81 @@ function RampFlow({ wallet, onBack, op }: { wallet: Wallet; onBack: () => void; 
   );
 }
 
+/**
+ * Cash in / cash out through the cash network's embedded widget (Ramps API keys).
+ * amount → widget (KYC, quote, counter code / reference, cash-out signing on this
+ * device) → live status from /api/ramps/status until the money actually moved.
+ */
+function WidgetFlow({ wallet, onBack, op }: { wallet: Wallet; onBack: () => void; op: "deposit" | "withdraw" }) {
+  const dep = op === "deposit";
+  const mode = dep ? "on-ramp" : "off-ramp";
+  const [amount, setAmount] = useState<number>(dep ? 100 : Math.min(100, Math.floor(Number(wallet.balances.usdc))));
+  const [custom, setCustom] = useState("");
+  const [stage, setStage] = useState<"amount" | "widget" | "status">("amount");
+  const [txId, setTxId] = useState<string | null>(null);
+  const max = dep ? 10_000 : Number(wallet.balances.usdc);
+  const effective = custom ? Number(custom) : amount;
+  const valid = Number.isFinite(effective) && effective >= 1 && effective <= max;
+  const title = dep ? "Load cash" : "Cash out";
+
+  if (stage === "status" && txId) {
+    return (
+      <div>
+        <TopBar title={title} onBack={onBack} />
+        <RampsTxStatus wallet={wallet} id={txId} onDone={onBack} />
+      </div>
+    );
+  }
+  if (stage === "widget") {
+    return (
+      <div>
+        <TopBar title={title} onBack={() => setStage("amount")} />
+        <RampsWidget
+          wallet={wallet}
+          mode={mode}
+          amount={valid ? effective : undefined}
+          onCreated={(tx) => setTxId(tx.id)}
+          onComplete={(tx) => { setTxId(tx.id); setStage("status"); }}
+          onClose={() => setStage("amount")}
+        />
+      </div>
+    );
+  }
+  return (
+    <div>
+      <TopBar title={title} onBack={onBack} />
+      <p className="mt-2 text-sm leading-relaxed text-white/60">
+        {dep
+          ? "Choose how much USDC you want to receive. The cash network opens inside this app, takes your details, and gives you a code for the counter."
+          : "Choose how much USDC to turn into cash. The cash network reserves it, this wallet signs the USDC payment, then you collect cash at the counter."}
+      </p>
+      <div className="mt-6 grid grid-cols-4 gap-2">
+        {AMOUNTS.map((v) => (
+          <button key={v} type="button" onClick={() => { setAmount(v); setCustom(""); }} disabled={v > max} className={`rounded-2xl border px-2 py-3 text-sm font-semibold disabled:opacity-30 ${!custom && amount === v ? "border-rail-400/60 bg-rail-400/10 text-white" : "border-white/15 text-white/70"}`}>
+            ${v}
+          </button>
+        ))}
+      </div>
+      <div className="mt-3">
+        <Field label="Or enter an amount (USDC)" hint={dep ? "Between 1 and 10,000. The cash network applies its own limits and shows them before you confirm." : `Up to ${Number(wallet.balances.usdc).toFixed(2)} USDC in this wallet.`}>
+          <input className={inputCls} inputMode="decimal" placeholder="0.00" value={custom} onChange={(e) => setCustom(e.target.value.replace(/[^0-9.]/g, ""))} />
+        </Field>
+      </div>
+      <div className="mt-4 grid gap-3">
+        <Card>
+          <Row k={dep ? "You receive" : "You send"} v={`${valid ? effective : 0} USDC`} />
+          <Row k={dep ? "You hand over" : "You collect"} v="Cash, shown with fees before you confirm" />
+          <p className="mt-2 text-xs text-white/45">Fees and exchange rate are shown by the cash network before you confirm.</p>
+          <p className="mt-1 text-xs text-white/45">Loadit charges no fee in this version.</p>
+        </Card>
+        {!wallet.cfg.ramps.configured && <Notice tone="warn">Cash in and cash out are not available on this environment yet.</Notice>}
+        {wallet.cfg.ramps.env === "sandbox" && <Notice tone="warn">Test mode: the cash network&rsquo;s sandbox simulates the counter. No cash and no real USDC are involved.</Notice>}
+        <Btn onClick={() => setStage("widget")} disabled={!valid || !wallet.cfg.ramps.configured}>{dep ? "Start cash-in" : "Start cash-out"}</Btn>
+      </div>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ receive */
 
 export function Receive({ wallet, onBack }: { wallet: Wallet; onBack: () => void }) {
@@ -473,6 +552,62 @@ export function Receive({ wallet, onBack }: { wallet: Wallet; onBack: () => void
 /* ------------------------------------------------------------------ activity */
 
 export function Activity({ wallet, onBack }: { wallet: Wallet; onBack: () => void }) {
+  return wallet.cfg.ramps.legacySep ? <LegacyActivity wallet={wallet} onBack={onBack} /> : <RampsActivity wallet={wallet} onBack={onBack} />;
+}
+
+function RampsActivity({ wallet, onBack }: { wallet: Wallet; onBack: () => void }) {
+  const [list, setList] = useState<RampsTxListItem[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const { rampsList, cfg } = wallet;
+  useEffect(() => {
+    if (!cfg.ramps.configured) { setList([]); return; }
+    rampsList().then(setList).catch((e) => { setErr(e instanceof Error ? e.message : "list_failed"); setList([]); });
+  }, [rampsList, cfg.ramps.configured]);
+  const merged = useMemo(() => {
+    const byId = new Map<string, RampsTxListItem>();
+    (list || []).forEach((t) => byId.set(t.id, t));
+    wallet.activity.filter((a) => a.ramps).forEach((a) => { if (!byId.has(a.id)) byId.set(a.id, { id: a.id, kind: a.kind === "withdrawal" ? "cash-out" : "cash-in", status: "created", referenceNumber: null, amount: a.amount ?? null, createdAt: a.startedAt, updatedAt: a.startedAt }); });
+    return [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }, [list, wallet.activity]);
+
+  if (open) {
+    return (
+      <div>
+        <TopBar title="Transaction" onBack={() => setOpen(null)} />
+        <RampsTxStatus wallet={wallet} id={open} onDone={() => setOpen(null)} />
+      </div>
+    );
+  }
+  const tone = (s: string) => (s === "completed" || s === "paid_out" ? "good" : ["failed", "quote_expired", "refund_failed"].includes(s) ? "bad" : ["committed", "awaiting_funds", "created", "refunded"].includes(s) ? "warn" : "neutral");
+  return (
+    <div>
+      <TopBar title="Activity" onBack={onBack} />
+      {err && <div className="mt-3"><Notice tone="error">{err}</Notice></div>}
+      {list === null && !err && <div className="mt-6 flex justify-center"><Spinner /></div>}
+      {list !== null && merged.length === 0 && <p className="mt-6 text-center text-sm text-white/45">No cash-ins or cash-outs yet.</p>}
+      <ul className="mt-4 grid gap-2">
+        {merged.map((t) => (
+          <li key={t.id}>
+            <button type="button" onClick={() => setOpen(t.id)} className="w-full rounded-2xl border border-white/10 bg-white/[0.02] p-4 text-left hover:border-white/25">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-white">{t.kind === "cash-out" ? "Cash out" : "Load cash"}</span>
+                <Pill tone={tone(t.status)}>{t.status.replace(/_/g, " ")}</Pill>
+              </div>
+              <div className="mt-1 flex items-center justify-between text-xs text-white/45">
+                <span>{new Date(t.createdAt).toLocaleString()}</span>
+                <span className="font-mono">{t.amount ? `${t.amount} USDC` : t.referenceNumber || ""}</span>
+              </div>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** LEGACY SEP-24 activity list (RAMPS_LEGACY_SEP=1 only). */
+function LegacyActivity({ wallet, onBack }: { wallet: Wallet; onBack: () => void }) {
   const [list, setList] = useState<Sep24Tx[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -534,7 +669,7 @@ export function Settings({ wallet, onBack, go }: { wallet: Wallet; onBack: () =>
       <div className="mt-4 grid gap-3">
         <Card>
           <Row k="Network" v={wallet.cfg.network === "testnet" ? "Stellar testnet (test mode)" : "Stellar public network"} />
-          <Row k="Cash network" v={wallet.cfg.anchorHomeDomain} mono />
+          <Row k="Cash network" v={wallet.cfg.ramps.legacySep ? wallet.cfg.anchorHomeDomain : `widget · ${wallet.cfg.ramps.env}`} mono />
           <Row k="Address" v={wallet.publicKey ? shortAddr(wallet.publicKey) : ""} mono />
           <Row k="Installed" v={standalone ? "Yes" : "No — add to Home Screen for the app experience"} />
         </Card>

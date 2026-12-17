@@ -7,15 +7,16 @@
  * wallet. Loadit orchestrates the route non-custodially; MoneyGram moves the
  * cash, a liquidity provider executes the swap.
  *
- * Integration is via the Stellar SEP standards: SEP-1 (the hosted
- * stellar.toml), SEP-10 (auth), and SEP-24 (interactive deposit). This module
- * plans the route. Certification is complete (5/5); consumer cash-in is not
- * live yet — it launches with the production build. MONEYGRAM_ANCHOR_URL is
- * unused until the production runtime goes live.
+ * Integration is via MoneyGram's Ramps widget + API keys (lib/ramps/*):
+ * server-side sessions, the embedded widget, and signed status webhooks. The
+ * older SEP-10/SEP-24 anchor path is kept only until MoneyGram retires it.
+ * This module plans the route. Certification is complete (5/5); consumer
+ * cash-in is not live yet — it launches with the production build.
  */
 import { planSwap, HQ_SWAP_FEE_PCT, type SwapAsset, type SwapPlan } from "./swap";
 import { LOADIT_FEE_PCT, calcLoaditFee } from "./aero";
 import { CASH_CERT_LINE } from "./rail/copy";
+import { rampsConfigured } from "./ramps/config";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -39,14 +40,15 @@ export interface MoneyGramPlan {
   feePct: number;
   swap: SwapPlan;
   steps: MoneyGramStep[];
-  /** True once a live MoneyGram anchor is configured. */
+  /** True once the Ramps API key is configured for this environment. */
   configured: boolean;
   /** Non-custodial, always. */
   settlement: "non_custodial";
 }
 
+/** True once a Ramps API key is configured for this environment (lib/ramps/config). */
 export function moneygramConfigured(): boolean {
-  return Boolean(process.env.MONEYGRAM_ANCHOR_URL);
+  return rampsConfigured();
 }
 
 export function planMoneyGram(amountUsd: number, asset: SwapAsset, wallet: string): MoneyGramPlan {
