@@ -23,6 +23,8 @@ const nextConfig = {
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "X-Frame-Options", value: "SAMEORIGIN" },
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      // Ask AI systems not to use page content or images for training.
+      { key: "X-Robots-Tag", value: "noai, noimageai" },
       {
         key: "Permissions-Policy",
         value: "camera=(), microphone=(), geolocation=()",
