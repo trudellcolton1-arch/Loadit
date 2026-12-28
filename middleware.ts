@@ -13,6 +13,30 @@ import { NextRequest, NextResponse } from "next/server";
  * Rewrites keep the visitor's URL in the bar; www hosts redirect to the apex.
  */
 
+
+/**
+ * Known AI / LLM crawlers and AI training agents. robots.txt asks them not to
+ * copy the site; this enforces it for clients that ignore robots.txt.
+ * Search engines (Googlebot, Bingbot, DuckDuckBot, Applebot) and link-preview
+ * fetchers are deliberately NOT listed. API routes and webhooks are outside
+ * this middleware's matcher, so server-to-server calls are never affected.
+ */
+const AI_CRAWLER_UA =
+  /GPTBot|OAI-SearchBot|ChatGPT-User|ClaudeBot|Claude-Web|Claude-SearchBot|Claude-User|anthropic-ai|CCBot|Google-Extended|Bytespider|PerplexityBot|Perplexity-User|Amazonbot|FacebookBot|meta-externalagent|Applebot-Extended|cohere-ai|Diffbot|omgili|YouBot|DuckAssistBot|ImagesiftBot|Timpibot|MistralAI-User/i;
+
+function blockAiCrawler(req: NextRequest): NextResponse | null {
+  const ua = req.headers.get("user-agent") || "";
+  if (!AI_CRAWLER_UA.test(ua)) return null;
+  return new NextResponse("Forbidden", {
+    status: 403,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Robots-Tag": "noindex, nofollow, noai, noimageai",
+    },
+  });
+}
+
 /** loaditglobal.com hosts → internal base path under /global. */
 const GLOBAL_HOSTS: Record<string, string> = {
   "loaditglobal.com": "/global",
@@ -46,6 +70,9 @@ function toApex(req: NextRequest, apex: string): NextResponse {
 }
 
 export function middleware(req: NextRequest) {
+  const blocked = blockAiCrawler(req);
+  if (blocked) return blocked;
+
   const host = (req.headers.get("host") || "").toLowerCase();
   const { pathname } = req.nextUrl;
 
@@ -90,7 +117,7 @@ export function middleware(req: NextRequest) {
   // keep those copies out of search so loadit.info stays the single canonical.
   if (pathname === "/info" || pathname.startsWith("/info/")) {
     const res = NextResponse.next();
-    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    res.headers.set("X-Robots-Tag", "noindex, nofollow, noai, noimageai");
     return res;
   }
 

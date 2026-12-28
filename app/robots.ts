@@ -1,32 +1,45 @@
 import type { MetadataRoute } from "next";
 import { SITE } from "@/lib/constants";
 
-export default function robots(): MetadataRoute.Robots {
-  // Explicitly welcome the major AI/LLM crawlers so Loadit can be cited in
-  // ChatGPT, Claude, Perplexity, Gemini, and AI search answers.
-  const aiCrawlers = [
-    "GPTBot", // OpenAI / ChatGPT
-    "OAI-SearchBot", // OpenAI search
-    "ChatGPT-User",
-    "ClaudeBot", // Anthropic / Claude
-    "Claude-Web",
-    "anthropic-ai",
-    "PerplexityBot", // Perplexity
-    "Perplexity-User",
-    "Google-Extended", // Gemini / Vertex AI training
-    "Applebot-Extended", // Apple Intelligence
-    "Amazonbot",
-    "Bytespider", // TikTok / Doubao
-    "CCBot", // Common Crawl (feeds many models)
-    "Meta-ExternalAgent", // Meta AI
-    "cohere-ai",
-    "DuckAssistBot",
-  ];
+/**
+ * AI / LLM crawlers and AI training agents. robots.txt is voluntary, so this
+ * is a stated policy plus a deterrent, not an access control (the edge and
+ * middleware enforce the actual block). Normal search engines (Googlebot,
+ * Bingbot, DuckDuckBot, Applebot) are not listed here and stay allowed.
+ */
+export const AI_CRAWLERS = [
+  "GPTBot",
+  "OAI-SearchBot",
+  "ChatGPT-User",
+  "ClaudeBot",
+  "Claude-Web",
+  "Claude-SearchBot",
+  "Claude-User",
+  "anthropic-ai",
+  "CCBot",
+  "Google-Extended",
+  "Bytespider",
+  "PerplexityBot",
+  "Perplexity-User",
+  "Amazonbot",
+  "FacebookBot",
+  "Meta-ExternalAgent",
+  "meta-externalagent",
+  "Applebot-Extended",
+  "cohere-ai",
+  "Diffbot",
+  "omgili",
+  "YouBot",
+  "DuckAssistBot",
+  "MistralAI-User",
+  "Timpibot",
+];
 
+export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
-      { userAgent: "*", allow: "/" },
-      ...aiCrawlers.map((userAgent) => ({ userAgent, allow: "/" })),
+      { userAgent: "*", allow: "/", disallow: ["/api/"] },
+      ...AI_CRAWLERS.map((userAgent) => ({ userAgent, disallow: "/" })),
     ],
     sitemap: `${SITE.url}/sitemap.xml`,
     host: SITE.url,
