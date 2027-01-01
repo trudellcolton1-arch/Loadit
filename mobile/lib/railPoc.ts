@@ -3,7 +3,7 @@
  *
  * Honesty: patent pending (never "patented"). Certification is complete
  * (5/5); consumer cash-in is NOT live yet — it launches with the production
- * build. Never imply cert hasn't happened. MoneyGram sandbox is a playground.
+ * build. Never imply cert hasn't happened. The cash network's sandbox is a playground.
  */
 
 export const RAIL_FEE_PCT = 0.0075;
@@ -43,26 +43,32 @@ export const RAIL_STORY = [
   },
 ] as const;
 
+/** Ramps API status (widget + API keys) → one honest line. Sandbox only, never live cash. */
 export function playgroundStatusLabel(s?: string): string {
   switch (s) {
-    case "incomplete":
-      return "Playground started — finish the steps in the MoneyGram window";
-    case "pending_user_transfer_start":
-      return "Playground: MoneyGram is waiting for test cash at the counter";
-    case "pending_anchor":
-      return "Playground: MoneyGram is processing the test deposit";
-    case "pending_stellar":
-      return "Playground: test USDC is moving on the Stellar test network";
+    case "created":
+    case "validated":
+    case "pending_kyc":
+    case "pending_commit":
+      return "Playground started — finish the steps in the cash network's widget";
+    case "committed":
+      return "Playground: the network is waiting for test cash at the counter";
+    case "awaiting_funds":
+      return "Playground: waiting for the test USDC payment";
+    case "funds_received":
+      return "Playground: the network confirmed the funds; settling";
     case "completed":
       return "Playground complete — test USDC delivered (not live cash)";
+    case "paid_out":
+      return "Playground complete — test cash collected (not live cash)";
     case "refunded":
-      return "Playground: refunded by the test anchor";
-    case "expired":
+      return "Playground: refunded by the sandbox";
+    case "quote_expired":
       return "Playground expired — start a fresh run";
-    case "error":
-      return "Playground: the test anchor reported an error";
+    case "failed":
+      return "Playground: the sandbox reported a failure";
     default:
-      return s || "Checking playground status…";
+      return s ? s.replace(/_/g, " ") : "Checking playground status…";
   }
 }
 

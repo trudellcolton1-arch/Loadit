@@ -1,10 +1,15 @@
 /**
- * MoneyGram Ramps anchor endpoints (SEP-1/10/24), by network.
+ * MoneyGram Ramps anchor endpoints (SEP-1/10/24), by network. LEGACY: the
+ * widget + API-key integration lives in lib/ramps/*; these endpoints stay
+ * until MoneyGram confirms the SEP path is retired (RAMPS_LEGACY_SEP=1 still
+ * drives the wallet through them).
  *
  * Testnet (sandbox) values are the ones MoneyGram provisioned for Loadit; prod
  * values switch in when STELLAR_NETWORK=public. The interactive SEP-24 deposit
  * webview is hosted by MoneyGram — Loadit only authenticates and initiates.
  */
+import { RAMPS_HOSTS, legacySepEnabled, rampsConfigured, rampsEnv } from "./ramps/config";
+
 export const MG_ANCHOR = {
   // extstellar (stellaradapterservice) is the adapter MoneyGram's live wallet
   // partners run on — rates/fees are fully provisioned there, and its
@@ -49,6 +54,17 @@ export const NETWORK_PASSPHRASE: Record<StellarNet, string> = {
   public: "Public Global Stellar Network ; September 2015",
 };
 
+/** Which cash-network integration the wallet should drive. */
+export interface WalletRampsConfig {
+  /** True when the Ramps API key is configured for this environment. */
+  configured: boolean;
+  env: "sandbox" | "production";
+  /** Stellar network the Ramps environment settles on. */
+  network: "testnet" | "mainnet";
+  /** RAMPS_LEGACY_SEP=1: keep driving the old SEP-10/24 flow during cutover. */
+  legacySep: boolean;
+}
+
 /** Everything the browser wallet needs to know about the network — no secrets. */
 export interface WalletNetworkConfig {
   network: StellarNet;
@@ -58,12 +74,20 @@ export interface WalletNetworkConfig {
   anchorHomeDomain: string;
   /** True when a server-side funder exists for new accounts (Friendbot on testnet). */
   activationAvailable: boolean;
+  ramps: WalletRampsConfig;
 }
 
 export function walletNetworkConfig(): WalletNetworkConfig {
   const net = stellarNetwork();
   const anchor = net === "public" ? MG_ANCHOR.public : MG_ANCHOR.testnet;
+  const rampsEnvName = rampsEnv();
   return {
+    ramps: {
+      configured: rampsConfigured(),
+      env: rampsEnvName,
+      network: RAMPS_HOSTS[rampsEnvName].network,
+      legacySep: legacySepEnabled(),
+    },
     network: net,
     horizon: HORIZON[net],
     passphrase: NETWORK_PASSPHRASE[net],

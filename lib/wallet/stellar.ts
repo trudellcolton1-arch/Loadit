@@ -149,3 +149,37 @@ export function fmtUsd(v: string | number): string {
   const n = typeof v === "number" ? v : Number(v);
   return n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
+
+export interface UsdcPaymentArgs {
+  /** Horizon base for the network the payment must settle on. */
+  horizon: string;
+  /** Network passphrase for that network. */
+  passphrase: string;
+  /** USDC issuer for that network (or the one the payload named). */
+  issuer: string;
+  destination: string;
+  /** Exact Stellar amount string, already validated (max 7 dp). */
+  amount: string;
+  /** Numeric string → Memo.id. Settlement memos are never text memos. */
+  memoId?: string | null;
+  assetCode?: string;
+}
+
+/**
+ * Pay USDC on an explicit network/issuer — used for Ramps cash-out, where the
+ * sign payload (requiredNetwork, issuer, memo) decides everything and the
+ * wallet's default config must not. Signed locally; returns the tx hash.
+ */
+export async function sendUsdcPayment(secret: string, args: UsdcPaymentArgs): Promise<SubmitResult> {
+  const S = await sdk();
+  const kp = S.Keypair.fromSecret(secret);
+  const acct = await fetchAccount(args.horizon, kp.publicKey());
+  if (!acct) throw new Error("account_missing");
+  const builder = new S.TransactionBuilder(new S.Account(acct.id, acct.sequence), { fee: String(Number(S.BASE_FEE) * 10), networkPassphrase: args.passphrase })
+    .addOperation(S.Operation.payment({ destination: args.destination, asset: new S.Asset(args.assetCode || "USDC", args.issuer), amount: args.amount }))
+    .setTimeout(180);
+  if (args.memoId) builder.addMemo(S.Memo.id(args.memoId));
+  const tx = builder.build();
+  tx.sign(kp);
+  return submitXdr(args.horizon, tx.toEnvelope().toXDR("base64"));
+}

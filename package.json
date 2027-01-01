@@ -2,7 +2,7 @@
   "name": "loadit-net",
   "version": "1.0.0",
   "private": true,
-  "description": "Loadit — the AI-powered financial rail. Move value anywhere.",
+  "description": "Loadit \u2014 the AI-powered financial rail. Move value anywhere.",
   "engines": {
     "node": ">=18.18.0"
   },
@@ -11,7 +11,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "npx --yes tsx --test --test-concurrency=1 lib/*.test.ts lib/rail/*.test.ts lib/wallet/*.test.ts",
+    "test": "npx --yes tsx --test --test-concurrency=1 lib/*.test.ts lib/rail/*.test.ts lib/wallet/*.test.ts lib/ramps/*.test.ts",
     "rail:migrate": "npx --yes tsx scripts/railMigrate.ts"
   },
   "dependencies": {

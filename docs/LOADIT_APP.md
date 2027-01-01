@@ -1,5 +1,12 @@
 # Loadit wallet (PWA) — loadit.net/app
 
+> **Cash network integration (Dec 2026):** cash in / cash out now run through the
+> partner's embedded widget + API keys (`lib/ramps`, `/api/ramps/*`,
+> `/api/webhooks/moneygram-ramps`). The SEP-10/SEP-24 path stays behind
+> `RAMPS_LEGACY_SEP=1` until the cutover is confirmed. Internal details:
+> `docs/MONEYGRAM_RAMPS_MIGRATION.md` (never public copy).
+
+
 Installable web app that does the first corridor for real: **cash → USDC** and
 **USDC → cash** through the certified cash network's Stellar anchor, with a key
 that only exists on the user's device. Built so the production app can ship

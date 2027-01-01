@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   View, Text, TextInput, TouchableOpacity, ActivityIndicator, ScrollView,
-  StyleSheet, Image, Platform, Linking, Animated, KeyboardAvoidingView,
+  StyleSheet, Image, Platform, Animated, KeyboardAvoidingView,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Feather } from "@expo/vector-icons";
@@ -10,8 +10,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "@/lib/authContext";
 import { canSeeRailPoc, isRailOwner } from "@/lib/config";
 import {
-  getMyHandle, railAction, startMgSandboxDeposit, getMgSandboxStatus,
-  type RailPayment, type RailResponse, type MgSandboxStatus,
+  getMyHandle, railAction, startRampsPracticeSession, getRampsPracticeStatus,
+  type RailPayment, type RailResponse, type RampsPracticeStatus, type RampsPracticeSession,
 } from "@/lib/api";
 import {
   RAIL_STORY, CERT_LINE, loaditFeeUsd, playgroundStatusLabel, walletForAsset,
@@ -26,7 +26,8 @@ import { useTheme, rgba, type Theme } from "@/lib/theme";
 /**
  * RAIL POC — the one machine, owner only. Product demo lives here, not /rail web.
  * Walk: story → intent → quote → MoneyGram playground door → state machine →
- * heal theater → honest outcome. Cert approved (4/5). Cash-in is not live.
+ * heal theater → honest outcome. Certification complete (5/5). Cash-in is not live.
+ * The playground door is the cash network's Ramps widget (sandbox cluster) in a WebView.
  */
 
 const ASSETS = ["BTC", "SOL", "ETH", "USDC"] as const;
@@ -65,11 +66,11 @@ export default function RailPoc() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [healLine, setHealLine] = useState<string | null>(null);
-  const [mgUrl, setMgUrl] = useState<string | null>(null);
+  const [mgSession, setMgSession] = useState<RampsPracticeSession | null>(null);
   const [mgId, setMgId] = useState<string | null>(null);
   const [mgErr, setMgErr] = useState<string | null>(null);
   const [showWeb, setShowWeb] = useState(false);
-  const [status, setStatus] = useState<MgSandboxStatus | null>(null);
+  const [status, setStatus] = useState<RampsPracticeStatus | null>(null);
   const [uvceDone, setUvceDone] = useState(false);
   const [, setTick] = useState(0);
 
@@ -99,7 +100,7 @@ export default function RailPoc() {
     let live = true;
     const tick = async () => {
       try {
-        const s = await getMgSandboxStatus(mgId, session?.accessToken);
+        const s = await getRampsPracticeStatus(mgId, session?.accessToken);
         if (live && s.ok) setStatus(s);
       } catch { /* keep last */ }
     };
@@ -174,17 +175,19 @@ export default function RailPoc() {
     setBusy(true);
     setMgErr(null);
     try {
-      const r = await startMgSandboxDeposit(amount, session?.accessToken);
-      if (r.ok && r.url && r.id) {
-        setMgId(r.id);
-        setMgUrl(r.url);
-        setShowWeb(false);
+      const r = await startRampsPracticeSession("on-ramp", session?.accessToken);
+      if (r.ok && r.widgetUrl && r.sessionToken) {
+        setMgId(null);
+        setMgSession(r);
+        setShowWeb(true);
+      } else if (r.reason === "production_env") {
+        setMgErr("The playground only runs against the sandbox cluster; this backend is set to production.");
       } else if (r.reason === "not_rail_owner" || r.reason === "missing_token" || r.reason === "unverified_token") {
         setMgErr("This account is not authorized for the playground.");
       } else {
         setMgErr(r.reason === "not_configured"
-          ? "The playground wallet isn't configured on the backend yet."
-          : "MoneyGram's playground didn't respond — try again.");
+          ? "The sandbox key or practice wallet isn't configured on the backend yet."
+          : "The sandbox didn't respond — try again.");
       }
     } catch {
       setMgErr("Couldn't reach the playground — try again.");
@@ -227,7 +230,7 @@ export default function RailPoc() {
     setSim(null);
     setMeta(null);
     setHealLine(null);
-    setMgUrl(null);
+    setMgSession(null);
     setMgId(null);
     setMgErr(null);
     setStatus(null);
@@ -235,8 +238,8 @@ export default function RailPoc() {
     setUvceDone(false);
   };
 
-  if (showWeb && mgUrl) {
-    return <MgPlaygroundWeb url={mgUrl} onDone={() => { setShowWeb(false); setWalk("progress"); }} />;
+  if (showWeb && mgSession) {
+    return <MgPlaygroundWeb session={mgSession} token={session?.accessToken} onCreated={setMgId} onDone={() => { setShowWeb(false); setWalk("progress"); }} />;
   }
 
   const fee = payment?.quote.loaditFeeUsd ?? loaditFeeUsd(amount);
@@ -260,8 +263,8 @@ export default function RailPoc() {
           ? `UVCE and I agreed${hqVenue ? ` on ${hqVenue}` : ""} — fees normalized, settlement object in hand. Ready to open the door.`
           : "Working with UVCE now — it normalizes and proposes, I constrain and approve. Watch the exchange.";
       case "door":
-        return mgUrl
-          ? "UVCE's plan is locked under this payment id. Finish the playground deposit — I'm watching the intake."
+        return mgSession
+          ? "UVCE's plan is locked under this payment id. Finish the playground cash-in — I'm watching the intake."
           : "Opening the cash door with UVCE's settlement-ready object attached.";
       case "progress": {
         const st = machine?.state;
@@ -400,20 +403,18 @@ export default function RailPoc() {
                   </View>
                   <Text style={styles.body}>
                     {payment.intake?.instructions ||
-                      "Door one. Final go-live is pending, so the walk continues in MoneyGram's official playground — real SEP-24 rails, test money."}
+                      "Door one. Final go-live is pending, so the walk continues in the cash network's sandbox widget — real Ramps API, test money."}
                   </Text>
                   <Text style={styles.mono}>
                     ref {payment.intake?.internalRef || "—"} · partner tx {payment.intake?.partnerTxId ?? "none (never invented)"}
                   </Text>
                 </View>
-                {mgUrl && (
+                {mgSession && (
                   <View style={styles.card}>
-                    <Text style={styles.cardTitle}>Playground deposit ready</Text>
-                    <Text style={styles.dim}>SEP-24 · {mgId}</Text>
+                    <Text style={styles.cardTitle}>Playground session ready</Text>
+                    <Text style={styles.dim}>{mgId ? `Ramps · ${mgId}` : "Sandbox widget · session open"}</Text>
                     <Text style={[styles.body, { marginTop: 8 }]}>
-                      {Platform.OS === "android"
-                        ? "Complete it in-app. Status updates from their test anchor."
-                        : "Their hosted page is most reliable on Chromium. Open it, then come back here."}
+                      Complete it in-app. Status updates from the sandbox API (sync).
                     </Text>
                   </View>
                 )}
@@ -433,10 +434,10 @@ export default function RailPoc() {
                   <Text style={styles.heroTitle}>{playgroundStatusLabel(status?.status)}</Text>
                   <Text style={styles.dim}>
                     {status?.status || "…"}
-                    {status?.amountIn ? ` · in ${status.amountIn}` : ""}
-                    {status?.amountOut ? ` · out ${status.amountOut}` : ""}
+                    {status?.amount ? ` · ${status.amount} USDC` : ""}
+                    {status?.referenceNumber ? ` · ref ${status.referenceNumber}` : ""}
                   </Text>
-                  {mgId ? <Text style={styles.mono}>SEP-24 {mgId}</Text> : null}
+                  {mgId ? <Text style={styles.mono}>Ramps {mgId}</Text> : null}
                 </LinearGradient>
                 <Text style={styles.cert}>{CERT_LINE}. The live door still refuses a real cash confirm.</Text>
               </>
@@ -526,14 +527,12 @@ export default function RailPoc() {
           )}
           {walk === "door" && (
             <>
-              {!mgUrl ? (
-                <Cta styles={styles} label="Start MoneyGram playground" busy={busy} onPress={openPlayground} />
-              ) : Platform.OS === "android" ? (
-                <Cta styles={styles} label="Continue in app" onPress={() => setShowWeb(true)} />
+              {!mgSession ? (
+                <Cta styles={styles} label="Start cash network playground" busy={busy} onPress={openPlayground} />
               ) : (
-                <Cta styles={styles} label="Open playground" onPress={() => mgUrl && Linking.openURL(mgUrl)} />
+                <Cta styles={styles} label="Continue in app" onPress={() => setShowWeb(true)} />
               )}
-              {mgUrl ? (
+              {mgSession ? (
                 <TouchableOpacity style={styles.ghost} onPress={() => setWalk("progress")}>
                   <Text style={styles.ghostText}>I&apos;ve finished — show the machine</Text>
                 </TouchableOpacity>
@@ -542,8 +541,8 @@ export default function RailPoc() {
           )}
           {walk === "progress" && (
             <>
-              {mgUrl ? (
-                <TouchableOpacity onPress={() => Linking.openURL(mgUrl)}>
+              {mgSession ? (
+                <TouchableOpacity onPress={() => setShowWeb(true)}>
                   <Text style={styles.link}>Reopen playground</Text>
                 </TouchableOpacity>
               ) : null}
