@@ -1,3 +1,4 @@
+import CopyrightYear from "../../../components/CopyrightYear";
 import { FOOTER_LINKS, WORLD } from "../_lib/world";
 
 export function WorldFooter() {
@@ -36,7 +37,7 @@ export function WorldFooter() {
           </div>
         </div>
         <div className="mt-12 flex flex-col gap-3 border-t border-white/8 pt-6 text-xs text-white/35 sm:flex-row sm:items-center sm:justify-between">
-          <p>Built by {WORLD.parent.name} · Delaware. © {new Date().getFullYear()}</p>
+          <p>Built by {WORLD.parent.name} · Delaware. © <CopyrightYear initialYear={new Date().getFullYear()} /></p>
           <p>Non-custodial infrastructure. Patent pending. Everything here is labeled live, building, or vision — nothing is a promise of availability.</p>
         </div>
       </div>

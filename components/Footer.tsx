@@ -1,3 +1,4 @@
+import CopyrightYear from "./CopyrightYear";
 import { Logo } from "@/components/ui/Logo";
 import { SITE, NAV_LINKS } from "@/lib/constants";
 
@@ -48,7 +49,7 @@ export function Footer() {
 
         <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-white/5 pt-6 text-xs text-white/30 sm:flex-row">
           <span>
-            © {new Date().getFullYear()} {SITE.name}. All rights reserved.
+            © <CopyrightYear initialYear={new Date().getFullYear()} /> {SITE.name}. All rights reserved.
           </span>
           <span>Move value. Anywhere.</span>
         </div>

@@ -1,3 +1,4 @@
+import CopyrightYear from "../../../components/CopyrightYear";
 import { INFO } from "../_lib/content";
 import { LEGAL_NOTE } from "../_lib/claims";
 
@@ -30,7 +31,7 @@ export function InfoFooter() {
           </ul>
         </div>
         <p className="mt-10 border-t border-white/8 pt-6 text-xs leading-relaxed text-white/40">{LEGAL_NOTE}</p>
-        <p className="mt-3 text-xs text-white/35">© {new Date().getFullYear()} {INFO.company}</p>
+        <p className="mt-3 text-xs text-white/35">© <CopyrightYear initialYear={new Date().getFullYear()} /> {INFO.company}</p>
       </div>
     </footer>
   );
